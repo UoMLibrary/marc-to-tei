@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MARC to TEI</title>
+<title>MARC to TEI Converter</title>
 <style>
 	:root {
 		--bg: #f5f3ef;
@@ -88,6 +88,29 @@
 	h2 { font-size: 1.25rem; border-bottom: 2px solid var(--border); padding-bottom: 0.3rem; margin-top: 2rem; }
 	h3 { font-size: 1.05rem; margin-top: 1.5rem; }
 	a { color: var(--accent); }
+
+	.format-bar { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+	.format-label { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+	.segmented {
+		display: inline-flex;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		overflow: hidden;
+		background: var(--panel);
+	}
+	.segmented label { position: relative; cursor: pointer; }
+	.segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+	.segmented span {
+		display: block;
+		padding: 0.4rem 0.95rem;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.segmented label + label span { border-left: 1px solid var(--border); }
+	.segmented label:hover span { color: var(--ink); }
+	.segmented input:checked + span { background: var(--accent); color: var(--accent-ink); }
+	.segmented input:focus-visible + span { box-shadow: inset 0 0 0 2px var(--ink); }
 
 	#dropzone {
 		border: 2px dashed var(--border);
@@ -209,6 +232,13 @@
 <main>
 
 <section id="convert" class="tabpanel" role="tabpanel">
+	<div class="format-bar">
+		<span class="format-label" id="format-label">Output format</span>
+		<div class="segmented" role="radiogroup" aria-labelledby="format-label">
+			<label><input type="radio" name="format" value="tei" autocomplete="off" checked><span>TEI-XML</span></label>
+			<label><input type="radio" name="format" value="iso" autocomplete="off"><span>ISO 19139</span></label>
+		</div>
+	</div>
 	<div id="dropzone" tabindex="0" role="button" aria-label="Drop a MARC XML file here or click to browse">
 		<svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M12 3v12m0-12l-4 4m4-4l4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
@@ -222,31 +252,31 @@
 </section>
 
 <section id="docs" class="tabpanel" role="tabpanel" hidden>
-	<h2>Field mapping</h2>
+	<h2>TEI field mapping</h2>
 	<div class="tablewrap">
 	<table>
 		<thead><tr><th>MARC field</th><th>Used subfields</th><th>TEI destination</th><th>Notes</th></tr></thead>
 		<tbody>
 			<tr><td><code>001</code></td><td>&mdash;</td><td><code>additional/listBibl/bibl</code></td><td>Rendered as &ldquo;Recorded in University of Manchester Library&nbsp;Search&rdquo; with a permalink built from the Alma system number.</td></tr>
-			<tr><td><code>008</code></td><td>positions 7&ndash;10, 11&ndash;14, 35&ndash;37</td><td><code>history/origin/origDate</code>; <code>textLang/@mainLang</code></td><td>Date&nbsp;1 and Date&nbsp;2 each become an <code>origDate calendar="Gregorian"</code> when present. The language code is used only if <code>041</code> did not already supply one.</td></tr>
-			<tr><td><code>041</code></td><td><code>$a</code></td><td><code>msItem/textLang/@mainLang</code></td><td>Preferred source for the main language.</td></tr>
-			<tr><td><code>100</code></td><td>all</td><td><code>msItem/author</code></td><td>All subfields joined with spaces. The <code>key</code>/<code>ref</code> VIAF attributes are placeholders (<code>person_v00000000</code>) for later authority reconciliation.</td></tr>
-			<tr><td><code>245</code></td><td>all</td><td><code>titleStmt/title</code> and <code>msItem/title</code></td><td>First <code>245</code> wins; subfields joined with spaces.</td></tr>
+			<tr><td><code>008</code></td><td>positions 6, 7&ndash;10, 11&ndash;14, 35&ndash;37</td><td><code>history/origin/origDate</code>; <code>msItem/textLang</code></td><td>Builds a single <code>origDate</code>: <code>@when</code> for one year, or <code>@notBefore</code>/<code>@notAfter</code> when the type of date (position&nbsp;6) is a range (<code>i k m q</code>) or the year has unknown digits (<code>15uu</code>&nbsp;&rarr;&nbsp;1500&ndash;1599). The language code is used only if <code>041</code> supplied none.</td></tr>
+			<tr><td><code>041</code></td><td><code>$a</code></td><td><code>msItem/textLang</code></td><td>Preferred source for the language. The first code becomes <code>@mainLang</code>, any further codes <code>@otherLangs</code>; the element text gives the language names (e.g. <code>&lt;textLang mainLang="lat"&gt;Latin&lt;/textLang&gt;</code>).</td></tr>
+			<tr><td><code>100</code></td><td>all</td><td><code>msItem/author</code></td><td>All subfields joined with spaces. Emitted as <code>&lt;author source="#viaf" key="000000000"&gt;</code>; the key is a placeholder for later authority reconciliation. Omitted when there is no <code>100</code>.</td></tr>
+			<tr><td><code>245</code></td><td>all</td><td><code>msItem/title</code></td><td>First <code>245</code> wins; subfields joined with spaces. (Also used as <code>titleStmt/title</code> if the record has no <code>852&nbsp;$h</code> shelfmark.)</td></tr>
 			<tr><td><code>246</code></td><td><code>$a</code></td><td><code>msItem/title[@type="alt"]</code></td><td>Trailing punctuation (<code>/&nbsp;;&nbsp;:&nbsp;,</code>) is trimmed.</td></tr>
 			<tr><td><code>264</code></td><td>all</td><td><code>origin/note[@type="publisher"]</code></td><td>Publication/production statement.</td></tr>
-			<tr><td><code>300</code></td><td>all</td><td><code>supportDesc/extent</code></td><td>Subfields joined with commas; an empty <code>dimensions</code> skeleton is added for manual completion.</td></tr>
-			<tr><td><code>500</code></td><td><code>$a</code></td><td><code>msItem/note/p</code></td><td>General notes; internal whitespace collapsed.</td></tr>
-			<tr><td><code>505</code></td><td><code>$t</code>, <code>$g</code></td><td><code>msContents/msItem</code> (<code>locus</code> + <code>title</code>)</td><td>Formatted contents note: each <code>$t</code>&nbsp;(title) paired with the following <code>$g</code>&nbsp;(locus) becomes a nested <code>msItem</code>.</td></tr>
+			<tr><td><code>300</code></td><td>all</td><td><code>supportDesc/extent</code></td><td>Subfields joined with commas; an empty <code>dimensions type="leaf" unit="mm"</code> skeleton is added for manual completion.</td></tr>
+			<tr><td><code>500</code></td><td><code>$a</code></td><td><code>msItem/note/p</code></td><td>General notes; internal whitespace collapsed. The <code>note</code> is omitted when there are none.</td></tr>
+			<tr><td><code>505</code></td><td><code>$t</code>, <code>$g</code></td><td><code>msContents/msItem</code> (<code>locus</code> + <code>title</code>)</td><td>Formatted contents note: each <code>$t</code>&nbsp;(title) becomes a nested <code>msItem</code>, numbered with <code>@n</code>. A <code>$g</code>&nbsp;following it (before the next <code>$t</code>) becomes its <code>locus</code>; without one, the <code>msItem</code> has just a <code>title</code>.</td></tr>
 			<tr><td><code>510</code></td><td><code>$a</code>, <code>$c</code></td><td><code>additional/listBibl/bibl</code></td><td>Citation/reference note.</td></tr>
 			<tr><td><code>541</code></td><td><code>$a</code></td><td><code>history/acquisition/p</code></td><td>Immediate source of acquisition.</td></tr>
-			<tr><td><code>561</code></td><td><code>$a</code></td><td><code>history/provenance/p</code></td><td>Ownership and custodial history.</td></tr>
+			<tr><td><code>561</code></td><td><code>$a</code></td><td><code>history/provenance/p</code></td><td>Ownership and custodial history. Each <code>561</code> becomes its own <code>provenance</code> (one per ownership stage).</td></tr>
 			<tr><td><code>562</code></td><td><code>$a</code></td><td><code>physDesc/p</code></td><td>Copy/version identification note.</td></tr>
-			<tr><td><code>563</code></td><td><code>$a</code></td><td><code>physDesc/bindingDesc/p</code></td><td>Binding information.</td></tr>
-			<tr><td><code>600, 610, 611, 630, 650, 651, 655</code></td><td>all</td><td><code>profileDesc/textClass/keywords/list/item/term</code></td><td>Subject headings, keyed to the <code>#LCSH</code> taxonomy. Subdivision subfields <code>$v $x $y $z</code> are joined with &ldquo;&nbsp;--&nbsp;&rdquo;. The <code>key</code> attribute (<code>subject_sh00000000</code>) is a placeholder.</td></tr>
-			<tr><td><code>700</code></td><td>all except <code>$5</code></td><td><code>msItem/editor</code></td><td>Added personal names. A recognised relator term in <code>$e</code> becomes a <code>role</code> attribute holding the MARC relator code (e.g. <em>translator</em>&nbsp;&rarr;&nbsp;<code>trl</code>).</td></tr>
+			<tr><td><code>563</code></td><td><code>$a</code></td><td><code>physDesc/bindingDesc/binding/p</code></td><td>Binding information.</td></tr>
+			<tr><td><code>600, 610, 611, 630, 650, 651, 655</code></td><td>all</td><td><code>profileDesc/textClass/keywords/list/item/term</code></td><td>Subject headings, keyed to the <code>#lcsh</code> taxonomy. Subdivision subfields <code>$v $x $y $z</code> are joined with &ldquo;&nbsp;--&nbsp;&rdquo;; <code>$0 $1 $2</code> (authority URIs and source codes) are dropped. The <code>key</code> attribute (<code>sh00000000</code>) is a placeholder. <code>profileDesc</code> is omitted when there are no subjects.</td></tr>
+			<tr><td><code>700</code></td><td>all except <code>$5</code></td><td><code>msItem/editor</code></td><td>Added personal names, emitted as <code>&lt;editor source="#viaf" key="000000000"&gt;</code>. A recognised relator term in <code>$e</code> becomes a <code>role</code> attribute holding the MARC relator code (e.g. <em>translator</em>&nbsp;&rarr;&nbsp;<code>trl</code>).</td></tr>
 			<tr><td><code>740</code></td><td>all</td><td><code>msItem/title[@type="alt"]</code></td><td>Uncontrolled related/analytical title.</td></tr>
-			<tr><td><code>752</code></td><td>all</td><td><code>history/origin/origPlace</code></td><td>Hierarchical place name of production.</td></tr>
-			<tr><td><code>852</code></td><td><code>$a $b $c $h</code></td><td><code>msIdentifier</code></td><td>See &ldquo;Repository and collection codes&rdquo; below. <code>$a$b$c$h</code> joined with hyphens form the document identifier and the <code>msDesc/@xml:id</code>; <code>$h</code> alone is the shelfmark <code>idno</code>.</td></tr>
+			<tr><td><code>752</code></td><td><code>$a $b $c $d</code></td><td><code>history/origin/origPlace</code></td><td>Hierarchical place name: <code>$a</code>&nbsp;&rarr;&nbsp;<code>country</code>, <code>$b</code>/<code>$c</code>&nbsp;&rarr;&nbsp;<code>region</code>, <code>$d</code>&nbsp;&rarr;&nbsp;<code>settlement</code>, each with a placeholder TGN key (<code>source="#tgn" key="0000000"</code>).</td></tr>
+			<tr><td><code>852</code></td><td><code>$a $b $c $h</code></td><td><code>msIdentifier</code></td><td>See &ldquo;Repository and collection codes&rdquo; below. <code>$h</code> is the shelfmark: it fills <code>msIdentifier/idno</code> and <code>titleStmt/title</code>.</td></tr>
 		</tbody>
 	</table>
 	</div>
@@ -262,8 +292,41 @@
 	<h2>Relator terms</h2>
 	<p>Contributor roles in <code>700&nbsp;$e</code> (e.g. <em>editor</em>, <em>translator</em>, <em>former owner</em>) are matched case-insensitively against the full <a href="https://www.loc.gov/marc/relators/relaterm.html">MARC Code List for Relators</a> (~250 terms) and emitted as a three-letter code in the <code>role</code> attribute of the resulting <code>&lt;editor&gt;</code> element. Unrecognised terms simply produce an <code>&lt;editor&gt;</code> without a role.</p>
 
-	<h2>Fixed boilerplate and placeholders</h2>
-	<p>Every output file carries the same publication statement (The University of Manchester Library / The John Rylands Library address, rights statements, CC&nbsp;BY-NC&nbsp;4.0 licences), the LCSH and VIAF taxonomy declarations, and skeleton elements (<code>handDesc</code>, <code>decoDesc</code>, <code>dimensions</code>, <code>foliation</code>, &hellip;) intended to be completed by cataloguers after conversion. VIAF person keys and LCSH subject keys are deliberately emitted as zero-placeholders for a later authority-reconciliation pass.</p>
+	<h2>Template, fixed boilerplate and placeholders</h2>
+	<p>Output follows the <a href="https://uomlibrary.github.io/MDC-TEI-Guidelines-Draft/templates/template-master.xml">MDC TEI master template</a> and carries its <code>xml-model</code> references to the <code>cdcp.rng</code> schema. Every file includes the template&rsquo;s fixed values: the <code>titleStmt</code> responsibility statements, the publication statement (address, rights statements, CC&nbsp;BY-NC&nbsp;4.0 licences with targets, publication <code>date</code> set to the year of conversion), the reader-availability statement, a digitisation <code>custEvent</code> with comment placeholders, and the LCSH, ISO&nbsp;639-2, MARC relator, VIAF, TGN and AAT taxonomy declarations.</p>
+	<p>Skeleton elements are kept for cataloguers to complete after conversion: <code>summary</code>, <code>material</code>, <code>dimensions</code>, <code>foliation</code>, <code>collation</code>, <code>condition</code>, <code>layoutDesc</code>, <code>handDesc</code>, <code>decoDesc</code> (illustration and initial), <code>additions</code>, <code>binding</code>, <code>provenance</code> and <code>acquisition</code>. <code>objectDesc/@form="codex"</code> and <code>supportDesc/@material="paper"</code> are the template defaults and should be reviewed. Optional template modules with no MARC source (<code>funder</code>, <code>altIdentifier</code>, <code>head</code>, <code>rubric</code>/<code>incipit</code>/&hellip;, <code>typeDesc</code>, <code>musicNotation</code>, <code>sealDesc</code>, <code>accMat</code>, <code>recordHist</code>, <code>msPart</code>, <code>projectDesc</code>) are left out. VIAF, LCSH and TGN keys are deliberately emitted as zero-placeholders for a later authority-reconciliation pass.</p>
+
+	<h2>ISO 19139 output</h2>
+	<p>Choosing <strong>ISO 19139</strong> in the <em>Output format</em> toggle gives a basic ISO&nbsp;19115 record (<code>gmd:MD_Metadata</code>) that validates against the 2007 ISO&nbsp;19139 schemas. Elements are written only when the MARC record has data for them; the geographic elements are aimed mainly at cartographic records. Switching the toggle re-converts any files already loaded. Files are named <code>&lt;input&gt;_iso19139.xml</code>.</p>
+	<div class="tablewrap">
+	<table>
+		<thead><tr><th>MARC field</th><th>Used subfields</th><th>ISO 19139 destination</th><th>Notes</th></tr></thead>
+		<tbody>
+			<tr><td>Leader/06</td><td>&mdash;</td><td><code>hierarchyLevel</code>; <code>citation/presentationForm</code></td><td>Cartographic records (<code>e</code>, <code>f</code>) are <code>dataset</code> / <code>mapHardcopy</code>. Graphics (<code>k</code>) are <code>imageHardcopy</code>. Anything else is <code>nonGeographicDataset</code> / <code>documentHardcopy</code>.</td></tr>
+			<tr><td><code>001</code></td><td>&mdash;</td><td><code>citation/identifier</code>; <code>distributionInfo</code> online resource</td><td>The Alma number, and the Library Search permalink.</td></tr>
+			<tr><td><code>008</code></td><td>positions 6, 7&ndash;14, 35&ndash;37</td><td><code>citation/date</code>; <code>extent/temporalElement</code>; <code>language</code></td><td>A fully known Date&nbsp;1 becomes the publication date; otherwise the date is <code>nilReason="unknown"</code>. The full range (same rules as TEI) becomes a <code>gml:TimeInstant</code> or <code>gml:TimePeriod</code>.</td></tr>
+			<tr><td><code>020</code></td><td><code>$a</code></td><td><code>citation/ISBN</code></td><td></td></tr>
+			<tr><td><code>034</code></td><td><code>$b $d $e $f $g</code></td><td><code>spatialResolution</code>; <code>EX_GeographicBoundingBox</code></td><td>Scale denominator and coordinates. Coordinates in <code>hdddmmss</code>, decimal degrees or decimal minutes are converted to decimal degrees.</td></tr>
+			<tr><td><code>041</code></td><td><code>$a</code></td><td><code>MD_DataIdentification/language</code></td><td>One <code>LanguageCode</code> per language (008 fallback, then <code>und</code>).</td></tr>
+			<tr><td><code>100 110 111</code></td><td>name subfields</td><td><code>citedResponsibleParty</code></td><td>Role <code>author</code> unless the relator maps to another ISO role.</td></tr>
+			<tr><td><code>245</code></td><td><code>$a $b $f $g $k $n $p $s</code></td><td><code>citation/title</code></td><td>Statement of responsibility (<code>$c</code>) excluded.</td></tr>
+			<tr><td><code>246</code>, <code>740</code></td><td><code>$a</code> (+<code>$n $p</code>)</td><td><code>citation/alternateTitle</code></td><td></td></tr>
+			<tr><td><code>250</code></td><td><code>$a $b</code></td><td><code>citation/edition</code></td><td></td></tr>
+			<tr><td><code>255</code></td><td><code>$a $c</code></td><td><code>spatialResolution</code>; <code>EX_GeographicBoundingBox</code></td><td>Fallback when there is no <code>034</code>: the scale is parsed from <code>$a</code> (&ldquo;1:63,360&rdquo;) and the coordinates from <code>$c</code> (&ldquo;W&nbsp;2°45ʹ--W&nbsp;1°55ʹ/N&nbsp;53°35ʹ--N&nbsp;53°15ʹ&rdquo;).</td></tr>
+			<tr><td><code>260</code>, <code>264</code></td><td><code>$b</code></td><td><code>citedResponsibleParty</code> (publisher)</td><td>&ldquo;publisher not identified&rdquo; is skipped.</td></tr>
+			<tr><td><code>300 500 505 562 563</code></td><td>&mdash;</td><td><code>supplementalInformation</code></td><td>Extent, notes and contents combined into one statement.</td></tr>
+			<tr><td><code>510</code></td><td><code>$a $c</code></td><td><code>citation/otherCitationDetails</code></td><td></td></tr>
+			<tr><td><code>520</code></td><td><code>$a</code></td><td><code>abstract</code></td><td>Written as <code>nilReason="missing"</code> when there is no summary.</td></tr>
+			<tr><td><code>541 561</code>; former owners</td><td><code>$a</code></td><td><code>dataQualityInfo/lineage/statement</code></td><td>Provenance and acquisition. People in <code>700</code> with relator <em>former owner</em>, <em>donor</em> or <em>seller</em> are listed here, not as responsible parties.</td></tr>
+			<tr><td><code>600 610 611 630 650 655</code></td><td>all except <code>$0 $1 $2</code></td><td><code>descriptiveKeywords</code> (type <code>theme</code>)</td><td>LCSH thesaurus; subdivisions joined with &ldquo;&nbsp;--&nbsp;&rdquo;.</td></tr>
+			<tr><td><code>651</code></td><td>as above</td><td><code>descriptiveKeywords</code> (type <code>place</code>)</td><td></td></tr>
+			<tr><td><code>700 710 711</code></td><td>name subfields, <code>$e $4</code></td><td><code>citedResponsibleParty</code></td><td>Relators map to ISO roles: <code>aut</code>&nbsp;&rarr;&nbsp;author, <code>pbl</code>&nbsp;&rarr;&nbsp;publisher, <code>dst</code>/<code>bsl</code>&nbsp;&rarr;&nbsp;distributor, <code>own</code>&nbsp;&rarr;&nbsp;owner, <code>rps</code>/<code>cur</code>&nbsp;&rarr;&nbsp;custodian; any other role becomes <code>originator</code>.</td></tr>
+			<tr><td><code>752</code></td><td><code>$a $b $c $d</code></td><td><code>extent/description</code></td><td>Place of production as text.</td></tr>
+			<tr><td><code>852</code></td><td><code>$a $b $c $h</code></td><td><code>pointOfContact</code>; <code>citation/identifier</code></td><td>Repository and collection names form the custodian; <code>$h</code> is the shelfmark identifier.</td></tr>
+		</tbody>
+	</table>
+	</div>
+	<p>Fixed values: <code>fileIdentifier</code> (the placeholder <code>XML_FILENAME_PLACEHOLDER</code>, as in the TEI <code>xml:id</code>), metadata contact (The University of Manchester Library, with the Rylands address), metadata language English, UTF-8, the date stamp set to the day of conversion, the reader-access use limitation and the CC&nbsp;BY-NC&nbsp;4.0 licence as legal constraints. No topic category or reference system is written, because MARC records don&rsquo;t reliably supply them.</p>
 </section>
 
 </main>
@@ -478,7 +541,81 @@ function readRecord(recordEl) {
 }
 
 /* ============================================================
- * Converter — a direct port of classes/converter.ts
+ * MARC language codes (MARC / ISO 639-2/B) → English names,
+ * used for the human-readable content of <textLang>
+ * ============================================================ */
+
+const LANGUAGE_NAMES = {
+	'afr':'Afrikaans','akk':'Akkadian','alb':'Albanian','amh':'Amharic','ang':'Old English','ara':'Arabic',
+	'arc':'Aramaic','arm':'Armenian','aze':'Azerbaijani','baq':'Basque','bel':'Belarusian','ben':'Bengali',
+	'bre':'Breton','bul':'Bulgarian','bur':'Burmese','cat':'Catalan','chg':'Chagatai','chi':'Chinese',
+	'chu':'Church Slavic','cop':'Coptic','cor':'Cornish','cze':'Czech','dan':'Danish','dum':'Middle Dutch',
+	'dut':'Dutch','egy':'Egyptian','eng':'English','enm':'Middle English','epo':'Esperanto','est':'Estonian',
+	'eth':'Ethiopic','fin':'Finnish','fre':'French','frm':'Middle French','fro':'Old French','fry':'Frisian',
+	'geo':'Georgian','ger':'German','gez':'Ethiopic','gla':'Scottish Gaelic','gle':'Irish','glg':'Galician',
+	'gmh':'Middle High German','goh':'Old High German','grc':'Ancient Greek','gre':'Modern Greek',
+	'guj':'Gujarati','heb':'Hebrew','hin':'Hindi','hrv':'Croatian','hun':'Hungarian','ice':'Icelandic',
+	'ind':'Indonesian','ita':'Italian','jav':'Javanese','jpn':'Japanese','jpr':'Judeo-Persian',
+	'jrb':'Judeo-Arabic','kaz':'Kazakh','khm':'Khmer','kor':'Korean','kur':'Kurdish','lad':'Ladino',
+	'lat':'Latin','lav':'Latvian','lit':'Lithuanian','ltz':'Luxembourgish','mac':'Macedonian',
+	'mal':'Malayalam','mar':'Marathi','may':'Malay','mga':'Middle Irish','mlt':'Maltese','mon':'Mongolian',
+	'mul':'Multiple languages','nds':'Low German','nep':'Nepali','non':'Old Norse','nor':'Norwegian',
+	'oci':'Occitan','ota':'Ottoman Turkish','pal':'Pahlavi','pan':'Panjabi','peo':'Old Persian',
+	'per':'Persian','pli':'Pali','pol':'Polish','por':'Portuguese','pro':'Provençal','pus':'Pushto',
+	'rum':'Romanian','rus':'Russian','sam':'Samaritan Aramaic','san':'Sanskrit','sco':'Scots',
+	'sga':'Old Irish','sin':'Sinhalese','slo':'Slovak','slv':'Slovenian','spa':'Spanish','srp':'Serbian',
+	'sux':'Sumerian','swa':'Swahili','swe':'Swedish','syr':'Syriac','tam':'Tamil','tat':'Tatar',
+	'tel':'Telugu','tha':'Thai','tib':'Tibetan','tur':'Turkish','ukr':'Ukrainian','und':'Undetermined',
+	'urd':'Urdu','uzb':'Uzbek','vie':'Vietnamese','wel':'Welsh','wen':'Sorbian','yid':'Yiddish',
+	'zul':'Zulu','zxx':'No linguistic content'
+};
+
+/* ============================================================
+ * Converter helpers
+ * ============================================================ */
+
+// Interpret a 4-character 008 date ("1497", "15uu", "    ", "||||").
+function marcYear(s) {
+	if (/^\d{4}$/.test(s)) return { from: s, to: s };
+	if (/^\d{1,3}u{1,3}$/.test(s)) return { from: s.replace(/u/g, '0'), to: s.replace(/u/g, '9') };
+	return null;
+}
+
+// Build a single <origDate> from 008/06 (type of date) and Date 1 / Date 2.
+// Date 2 only extends the range for the range types (i, k, m, q); for other
+// types it holds something else (reprint/copyright date, month+day, …).
+function marcDateRange(type, d1, d2) {
+	const a = marcYear(d1);
+	if (!a) return null;
+	let to = a.to;
+	if ('ikmq'.includes(type) && d2 !== '9999') {
+		const b = marcYear(d2);
+		if (b) to = b.to;
+	}
+	// firstExact: Date 1 when it is a fully known single year
+	return { from: a.from, to: to, firstExact: a.from === a.to ? a.from : null };
+}
+
+function buildOrigDate(type, d1, d2) {
+	const r = marcDateRange(type, d1, d2);
+	if (!r) return '';
+	const from = r.from;
+	const to = r.to;
+	if (from === to) return `<origDate when="${escAttr(from)}">${escXml(from)}</origDate>`;
+	return `<origDate notBefore="${escAttr(from)}" notAfter="${escAttr(to)}">${escXml(from)}-${escXml(to)}</origDate>`;
+}
+
+// Split a MARC language subfield into 3-letter codes (handles "latgre").
+function splitLangCodes(s) {
+	const v = String(s || '').trim().toLowerCase();
+	if (!/^[a-z]{3}$|^([a-z]{3})+$/.test(v)) return [];
+	return v.match(/.{3}/g);
+}
+
+/* ============================================================
+ * Converter — originally a port of classes/converter.ts,
+ * now emitting the MDC TEI master template structure
+ * (uomlibrary.github.io/MDC-TEI-Guidelines-Draft/templates/template-master.xml)
  * ============================================================ */
 
 class Converter {
@@ -489,41 +626,30 @@ class Converter {
 		this.tei = null;
 	}
 
+	get displayTitle() { return this.tei ? this.tei.title : undefined; }
+
 	handleBibl(controlfield) {
-		this.tei.bibls.push(trimLeadingNls(`
-							<bibl>Recorded in University of Manchester <ref target="https://www.librarysearch.manchester.ac.uk/permalink/44MAN_INST/elks2a/alma${escAttr(controlfield.text)}">Library Search</ref></bibl>
-`));
+		this.tei.bibls.push(`<bibl>Recorded in University of Manchester <ref target="https://www.librarysearch.manchester.ac.uk/permalink/44MAN_INST/elks2a/alma${escAttr(controlfield.text.trim())}">Library Search</ref></bibl>\n`);
 	}
 
 	handleOrigDateAndLang(controlfield) {
 		const value = (controlfield.text || '').toString();
-		const result = /^.{7}(.{4})(.{4}).{20}(.{3})/.exec(value);
+		const result = /^.{6}(.)(.{4})(.{4}).{20}(.{3})/.exec(value);
 		if (!result) throw new Error('Unable to parse 008 date and lang');
 
-		const date1 = result[1].trim();
-		const date2 = result[2].trim();
-		const lang = result[3].trim();
+		const origdate = buildOrigDate(result[1], result[2], result[3]);
+		if (origdate) this.tei.origdates.push(origdate + '\n');
 
-		if (date1 !== '') {
-			this.tei.origdates.push(trimLeadingNls(`
-							<origDate calendar="Gregorian" when="${escAttr(date1)}">${escXml(date1)}</origDate>
-`));
-		}
-		if (date2 !== '') {
-			this.tei.origdates.push(trimLeadingNls(`
-						<origDate calendar="Gregorian" when="${escAttr(date2)}">${escXml(date2)}</origDate>
-`));
-		}
-		if (!this.tei.mainlang && lang !== '') {
-			this.tei.mainlang = lang;
-		}
+		const lang = result[4].trim().toLowerCase();
+		if (/^[a-z]{3}$/.test(lang)) this.tei.lang008 = lang;
 	}
 
 	handleMainLang(datafield) {
-		if (this.tei.mainlang) return;
 		for (const sub of datafield.subfields) {
 			if (sub.code !== 'a') continue;
-			this.tei.mainlang = sub.text;
+			for (const code of splitLangCodes(sub.text)) {
+				if (!this.tei.langs041.includes(code)) this.tei.langs041.push(code);
+			}
 		}
 	}
 
@@ -544,7 +670,7 @@ class Converter {
 	handleAltTitle(datafield) {
 		for (const sub of datafield.subfields) {
 			if (sub.code !== 'a') continue;
-			this.tei.alttitles.push(`							<title type="alt">${escXml(strTrim(sub.text, '/;:, \t\n\r\0\v'))}</title>\n`);
+			this.tei.alttitles.push(`<title type="alt">${escXml(strTrim(sub.text, '/;:, \t\n\r\0\v'))}</title>\n`);
 		}
 	}
 
@@ -555,51 +681,57 @@ class Converter {
 	}
 
 	handleOrigPlace(datafield) {
+		const parts = [];
 		for (const sub of datafield.subfields) {
-			this.tei.origplaces.push(sub.text.trim());
+			const v = strTrim(sub.text, '/;:,. \t\n\r\0\v');
+			if (v === '') continue;
+			switch (sub.code) {
+				case 'a': parts.push(`<country source="#tgn" key="0000000">${escXml(v)}</country>`); break;
+				case 'b':
+				case 'c': parts.push(`<region source="#tgn" key="0000000">${escXml(v)}</region>`); break;
+				case 'd': parts.push(`<settlement source="#tgn" key="0000000">${escXml(v)}</settlement>`); break;
+			}
 		}
+		if (parts.length) this.tei.origplaces.push(`<origPlace>${parts.join(', ')}</origPlace>\n`);
 	}
 
 	handleExtent(datafield) {
 		const subs = datafield.subfields
 			.map((sub) => strTrim(sub.text, '/;:, \t\n\r\0\v'))
 			.filter((s) => s !== '');
-		this.tei.extents.push(trimLeadingNls(`
-								<extent>
-									${escXml(subs.join(', '))}
-									<dimensions type="leaf" unit="mm">
-										<height/>
-										<width/>
-									</dimensions>
-								</extent>
-`));
+		this.tei.extents.push(`<extent>${escXml(subs.join(', '))}
+	<dimensions type="leaf" unit="mm">
+		<height/>
+		<width/>
+	</dimensions>
+</extent>
+`);
 	}
 
 	handleNote(datafield) {
 		for (const sub of datafield.subfields) {
 			if (sub.code !== 'a') continue;
 			const note = collapseWs(strTrim(sub.text, '/;:, \t\n\r\0\v'));
-			this.tei.notes.push(trimLeadingNls(`
-								<p>${escXml(note)}</p>
-`));
+			this.tei.notes.push(`<p>${escXml(note)}</p>\n`);
 		}
 	}
 
+	// Each $t becomes an msItem; a $g following it (before the next $t) is its locus.
 	handleMsItem(datafield) {
-		let lastT;
+		const items = [];
 		for (const sub of datafield.subfields) {
+			const v = strTrim(sub.text, '/;:, \t\n\r\0\v');
 			if (sub.code === 't') {
-				lastT = strTrim(sub.text, '/;:, \t\n\r\0\v');
+				if (v !== '') items.push({ title: v, locus: undefined });
 				continue;
 			}
-			if (sub.code !== 'g' || !lastT) continue;
-			const g = strTrim(sub.text, '/;:, \t\n\r\0\v');
-			this.tei.msitems.push(trimLeadingNls(`
-							<msItem>
-								<locus>${escXml(g)}</locus>
-								<title>${escXml(lastT)}</title>
-							</msItem>
-`));
+			const last = items[items.length - 1];
+			if (sub.code === 'g' && last && last.locus === undefined && v !== '') last.locus = v;
+		}
+		for (const item of items) {
+			const n = this.tei.msitems.length + 1;
+			const locus = item.locus === undefined ? '' : `\t<locus>${escXml(item.locus)}</locus>\n`;
+			this.tei.msitems.push(`<msItem n="${n}">\n${locus}\t<title>${escXml(item.title)}</title>\n</msItem>\n`);
 		}
 	}
 
@@ -616,30 +748,32 @@ class Converter {
 		const vs = [];
 		if (c) vs.push(c);
 		if (a) vs.push(a);
-		this.tei.bibls.push(trimLeadingNls(`
-							<bibl>${escXml(vs.join(', '))}</bibl>
-`));
+		this.tei.bibls.push(`<bibl>${escXml(vs.join(', '))}</bibl>\n`);
 	}
 
-	handleParagraph(datafield, dest, indentSize) {
-		const indent = '\t'.repeat(indentSize);
+	paragraphs(datafield) {
+		const out = [];
 		for (const sub of datafield.subfields) {
 			if (sub.code !== 'a') continue;
 			const paragraph = collapseWs(strTrim(sub.text, '/;:, \t\n\r\0\v'));
-			dest.push(trimLeadingNls(`
-${indent}<p>${escXml(paragraph)}</p>
-`));
+			out.push(`<p>${escXml(paragraph)}</p>\n`);
 		}
+		return out.join('');
 	}
 
-	handleAcquisition(datafield) { this.handleParagraph(datafield, this.tei.acquisitions, 7); }
-	handleProvenance(datafield) { this.handleParagraph(datafield, this.tei.provenances, 7); }
-	handlePhysDesc(datafield) { this.handleParagraph(datafield, this.tei.physDescs, 6); }
-	handleBindingDesc(datafield) { this.handleParagraph(datafield, this.tei.bindingDescs, 0); }
+	handleAcquisition(datafield) { this.tei.acquisitions.push(this.paragraphs(datafield)); }
+	handlePhysDesc(datafield) { this.tei.physDescs.push(this.paragraphs(datafield)); }
+	handleBindingDesc(datafield) { this.tei.bindingDescs.push(this.paragraphs(datafield)); }
+
+	// One <provenance> per 561 field (one per ownership stage, per the template).
+	handleProvenance(datafield) {
+		const ps = this.paragraphs(datafield);
+		if (ps) this.tei.provenances.push(`<provenance>\n${ps}</provenance>\n`);
+	}
 
 	handleRef(datafield) {
 		const refs = datafield.subfields
-			.filter((sub) => sub.code !== '$2')
+			.filter((sub) => !/^[012]$/.test(sub.code)) // drop authority URIs / source codes
 			.map((sub) => {
 				const prefix = /^[vxyz]$/.test(sub.code) ? ' -- ' : '';
 				return `${prefix}${sub.text}`;
@@ -649,18 +783,14 @@ ${indent}<p>${escXml(paragraph)}</p>
 		if (!Object.keys(this.tei.refs).includes(datafield.tag)) {
 			this.tei.refs[datafield.tag] = [];
 		}
-		this.tei.refs[datafield.tag].push(trimLeadingNls(`
-							<item><term key="subject_sh00000000">${escXml(refs.join(' ').replace(/[ ]{2,}/g, ' '))}</term></item>
-`));
+		this.tei.refs[datafield.tag].push(`<item><term key="sh00000000">${escXml(refs.join(' ').replace(/[ ]{2,}/g, ' '))}</term></item>\n`);
 	}
 
 	handleAltTitle2(datafield) {
 		const refs = datafield.subfields
 			.map((sub) => sub.text)
 			.filter((s) => s !== '');
-		this.tei.alttitles.push(trimLeadingNls(`
-							<title type="alt">${escXml(refs.join(' '))}</title>
-`));
+		this.tei.alttitles.push(`<title type="alt">${escXml(refs.join(' '))}</title>\n`);
 	}
 
 	handleName(datafield) {
@@ -678,9 +808,7 @@ ${indent}<p>${escXml(paragraph)}</p>
 		}
 		const ns = strTrim(nss.join(' ').replace(/[ ]{2,}/, ' '), '/;:, \t\n\r\0\v');
 		const relattrdisp = !relattr ? '' : ` role="${escAttr(relattr)}"`;
-		this.tei.names.push(trimLeadingNls(`
-							<editor${relattrdisp}>${escXml(ns)}</editor>
-`));
+		this.tei.names.push(`<editor source="#viaf" key="000000000"${relattrdisp}>${escXml(ns)}</editor>\n`);
 	}
 
 	handleRepColIdno(datafield) {
@@ -698,7 +826,6 @@ ${indent}<p>${escXml(paragraph)}</p>
 			}
 		}
 		for (const sub of datafield.subfields) {
-			if (/^[abch]$/.test(sub.code)) this.tei.idno1s.push(sub.text);
 			if (sub.code === 'h') this.tei.idno2 = sub.text;
 		}
 	}
@@ -708,8 +835,8 @@ ${indent}<p>${escXml(paragraph)}</p>
 			bibls: [], origdates: [], authors: [], alttitles: [], orignotes: [],
 			origplaces: [], extents: [], notes: [], msitems: [], acquisitions: [],
 			provenances: [], physDescs: [], bindingDescs: [], refs: {}, names: [],
-			idno1s: [],
-			mainlang: undefined, title: undefined, repository: undefined,
+			langs041: [],
+			lang008: undefined, title: undefined, repository: undefined,
 			collection: undefined, idno2: undefined
 		};
 
@@ -752,27 +879,26 @@ ${indent}<p>${escXml(paragraph)}</p>
 		return prettyXml(this.renderTeiXml());
 	}
 
+	renderTextLang() {
+		const tei = this.tei;
+		// 041 $a is preferred; the 008 language code is the fallback.
+		const codes = tei.langs041.length ? tei.langs041 : (tei.lang008 ? [tei.lang008] : []);
+		const main = codes[0] || '';
+		const others = codes.slice(1);
+		const names = codes.map((c) => LANGUAGE_NAMES[c] || c).join(', ');
+		const otherAttr = others.length ? ` otherLangs="${escAttr(others.join(' '))}"` : '';
+		return `<textLang mainLang="${escAttr(main)}"${otherAttr}>${escXml(names)}</textLang>`;
+	}
+
 	renderTeiXml() {
 		const tei = this.tei;
-		const idno1 = tei.idno1s.join('-');
-		const alttitles = tei.alttitles.join('');
-		const authors = tei.authors.join(' ').replace(/[ ]{2,}/g, ' ');
-		const editors = tei.names.join('\n');
-		const notes = tei.notes.join('');
-		const msitems = tei.msitems.join('');
-		const bindingDescs = tei.bindingDescs.join('');
-		const provenances = tei.provenances.join('');
-		const physDescs = tei.physDescs.join('');
-		const acquisitions = tei.acquisitions.join('');
-		const bibls = tei.bibls.join('');
-		const origplace = tei.origplaces.join(' ');
+		const authors = tei.authors.join(' ').replace(/[ ]{2,}/g, ' ').trim();
 		const orignote = tei.orignotes.join(' ');
-		const origdate = tei.origdates.join('');
-		const extents = tei.extents.join('');
+		const year = String(new Date().getFullYear());
 
 		const refs = Object.keys(tei.refs)
 			.map((key) => tei.refs[key].join(''))
-			.join('\n');
+			.join('');
 
 		let lookup = {};
 		let repository = tei.repository;
@@ -791,175 +917,537 @@ ${indent}<p>${escXml(paragraph)}</p>
 			collection = lookup[collection];
 		}
 
-		return trimLeadingNls(`
-<?xml version="1.0" encoding="UTF-8"?>
-<TEI xmlns="http://www.tei-c.org/ns/1.0">
-	<teiHeader>
-		<fileDesc>
-			<titleStmt>
-				<title>${escXml(tei.title || '')}</title>
-			</titleStmt>
-			<publicationStmt>
-				<publisher>The University of Manchester Library</publisher>
-				<date calendar="Gregorian"/>
-				<pubPlace>
-					<address>
-						<addrLine>The John Rylands Library</addrLine>
-						<street>150 Deansgate</street>
-						<settlement>Manchester</settlement>
-						<postCode>M3 3EH</postCode>
-						<addrLine>
-							<ref target="http://www.library.manchester.ac.uk/specialcollections/">The John Rylands Library</ref>
-						</addrLine>
-						<addrLine>
-							<email>uml.special-collections@manchester.ac.uk</email>
-						</addrLine>
-					</address>
-				</pubPlace>
-				<idno>${escXml(idno1)}</idno>
-				<availability xml:id="displayImageRights" status="restricted">
-					<p>Zooming image © University of Manchester Library, All rights reserved.</p>
-				</availability>
+		const authorXml = authors
+			? `<author source="#viaf" key="000000000">${escXml(authors)}</author>\n`
+			: '';
+		const noteXml = tei.notes.length ? `<note>\n${tei.notes.join('')}</note>\n` : '';
+		const origPlaceXml = tei.origplaces.join('');
+		const origNoteXml = orignote ? `<note type="publisher">${escXml(orignote)}</note>\n` : '';
+		const provenanceXml = tei.provenances.length
+			? tei.provenances.join('')
+			: '<provenance>\n<p/>\n</provenance>\n';
+		const acquisitionXml = tei.acquisitions.join('') || '<p/>\n';
+		const bindingXml = tei.bindingDescs.join('') || '<p/>\n';
+		// <list> must contain at least one <item>, so omit the block when there are no subjects.
+		const profileDescXml = refs
+			? `<profileDesc>\n<textClass>\n<keywords scheme="#lcsh">\n<list>\n${refs}</list>\n</keywords>\n</textClass>\n</profileDesc>\n`
+			: '';
 
-				<availability xml:id="downloadImageRights" status="restricted">
-					<licence>Images and Metadata made available for download are licensed under a Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0).</licence>
-				</availability>
-				<availability xml:id="metadataRights" status="restricted">
-					<licence>Images and Metadata made available for download are licensed under a Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0).</licence>
-				</availability>
-			</publicationStmt>
-			<sourceDesc>
-				<msDesc xmlns="http://www.tei-c.org/ns/1.0" xml:id="${escAttr(idno1)}" xml:lang="eng">
-					<msIdentifier>
-						<country>United Kingdom</country>
-						<region type="county">Greater Manchester</region>
-						<settlement>Manchester</settlement>
-						<institution>The University of Manchester Library</institution>
-						<repository>${escXml(repository || '')}</repository>
-						<collection>${escXml(collection || '')}</collection>
-						<idno>${escXml(tei.idno2 || '')}</idno>
-					</msIdentifier>
-					<head/>
-					<msContents>
-						<summary></summary>
-						<msItem>
-							<title>${escXml(tei.title || '')}</title>
-${alttitles}
-							<textLang mainLang="${escAttr(tei.mainlang || '')}"/>
-							<author key="person_v00000000" ref="http://viaf.org/viaf/00000000">
-								${escXml(authors)}
-							</author>
-${editors}
-							<note>
-${notes}
-							</note>
-							<!--the contents of the manuscript-->
-${msitems}
-						</msItem>
-					</msContents>
-					<physDesc>
-${physDescs}
-						<objectDesc form="xxx">
-							<supportDesc>
-								<support>
-									<material/>
-								</support>
-${extents}
-								<foliation></foliation>
-								<collation></collation>
-								<condition></condition>
-							</supportDesc>
-							<layoutDesc>
-								<layout>
-									<p/>
-								</layout>
-							</layoutDesc>
-						</objectDesc>
-						<handDesc>
-							<handNote scope="major" script="other">
-								<p/>
-							</handNote>
-						</handDesc>
-						<decoDesc>
-							<decoNote>
-								<p/>
-							</decoNote>
-							<decoNote>
-								<p/>
-							</decoNote>
-						</decoDesc>
-						<additions/>
-						<bindingDesc>
-${bindingDescs}
-						</bindingDesc>
-					</physDesc>
-					<history>
-						<origin>
-${origdate}
-							<origPlace>${escXml(origplace)}</origPlace>
-							<note type="publisher">${escXml(orignote)}</note>
-						</origin>
-						<provenance>
-${provenances}
-						</provenance>
-
-						<acquisition>
-${acquisitions}
-						</acquisition>
-					</history>
-					<additional>
-						<adminInfo>
-							<availability status="restricted">
-								<p/>
-							</availability>
-							<note/>
-						</adminInfo>
-						<listBibl>
-${bibls}
-						</listBibl>
-					</additional>
-				</msDesc>
-			</sourceDesc>
-		</fileDesc>
-		<encodingDesc>
-			<classDecl>
-				<taxonomy xml:id="LCSH">
-					<bibl>
-						<ref target="http://id.loc.gov/authorities/subjects.html#lcsh">Library of Congress Subject Headings</ref>
-					</bibl>
-				</taxonomy>
-				<taxonomy xml:id="VIAF">
-					<bibl>
-						<ref target="https://viaf.org/">VIAF: The Virtual International Authority File</ref>
-					</bibl>
-				</taxonomy>
-			</classDecl>
-		</encodingDesc>
-		<profileDesc>
-			<textClass>
-				<keywords scheme="#LCSH">
-					<list>
-${refs}
-					</list>
-				</keywords>
-			</textClass>
-		</profileDesc>
-		<revisionDesc>
-			<change when="0001">
-				<persName/>
-			</change>
-		</revisionDesc>
-	</teiHeader>
-	<facsimile>
-		<surface/>
-	</facsimile>
-	<text>
-		<body>
-			<div/>
-		</body>
-	</text>
+		return `<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="https://raw.githubusercontent.com/tei-for-special-collections/consolidated-schema/refs/heads/main/releases/rng/cdcp.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<?xml-model href="https://raw.githubusercontent.com/tei-for-special-collections/consolidated-schema/refs/heads/main/releases/rng/cdcp.rng" type="application/xml" schematypens="http://purl.oclc.org/dsdl/schematron"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:id="XML_FILENAME_PLACEHOLDER">
+<teiHeader>
+<fileDesc>
+	<titleStmt>
+		<title>${escXml(tei.idno2 || tei.title || '')}</title>
+		<respStmt>
+			<resp>Project Photographer</resp>
+			<resp>Digitisation</resp>
+			<persName/>
+		</respStmt>
+		<respStmt>
+			<resp>Manchester Digital Collections (MDC) Content Coordinator</resp>
+			<persName>Charlotte Hoare</persName>
+		</respStmt>
+		<respStmt>
+			<resp>Digital Metadata Specialist</resp>
+			<resp>TEI-XML editing and encoding standardisation, reviewing and supervision</resp>
+			<persName>Ourania Karapasia</persName>
+		</respStmt>
+		<respStmt>
+			<resp>Senior Software Developer</resp>
+			<resp>Metadata processing</resp>
+			<persName>Thomas Higgins</persName>
+		</respStmt>
+	</titleStmt>
+	<publicationStmt>
+		<publisher>The University of Manchester Library</publisher>
+		<date when="${year}">${year}</date>
+		<pubPlace>
+			<address>
+				<addrLine>The John Rylands Library</addrLine>
+				<street>150 Deansgate</street>
+				<settlement>Manchester</settlement>
+				<postCode>M3 3EH</postCode>
+				<addrLine><ref target="https://www.library.manchester.ac.uk/rylands/special-collections/">The John Rylands Library</ref></addrLine>
+				<addrLine><email>uml.special-collections@manchester.ac.uk</email></addrLine>
+			</address>
+		</pubPlace>
+		<availability xml:id="displayImageRights" status="restricted">
+			<p>Zooming image © University of Manchester Library. All rights reserved.</p>
+		</availability>
+		<availability xml:id="downloadImageRights" status="restricted">
+			<licence target="https://creativecommons.org/licenses/by-nc/4.0/">Images made available for download are licensed under a Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0).</licence>
+		</availability>
+		<availability xml:id="metadataRights" status="restricted">
+			<licence target="https://creativecommons.org/licenses/by-nc/4.0/">Metadata made available for download is licensed under a Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0).</licence>
+		</availability>
+	</publicationStmt>
+	<sourceDesc>
+		<msDesc>
+			<msIdentifier>
+				<country>United Kingdom</country>
+				<region>Greater Manchester</region>
+				<settlement>Manchester</settlement>
+				<institution>The University of Manchester</institution>
+				<repository>${escXml(repository || '')}</repository>
+				<collection>${escXml(collection || '')}</collection>
+				<idno>${escXml(tei.idno2 || '')}</idno>
+			</msIdentifier>
+			<msContents>
+				<summary>
+					<p/>
+				</summary>
+				<msItem>
+					<title>${escXml(tei.title || '')}</title>
+${tei.alttitles.join('')}
+					${this.renderTextLang()}
+${authorXml}
+${tei.names.join('')}
+${noteXml}
+${tei.msitems.join('')}
+				</msItem>
+			</msContents>
+			<physDesc>
+${tei.physDescs.join('')}
+				<objectDesc form="codex">
+					<supportDesc material="paper">
+						<support>
+							<material/>
+						</support>
+${tei.extents.join('')}
+						<foliation>
+							<p/>
+						</foliation>
+						<collation>
+							<p/>
+						</collation>
+						<condition>
+							<p/>
+						</condition>
+					</supportDesc>
+					<layoutDesc>
+						<layout>
+							<p/>
+						</layout>
+					</layoutDesc>
+				</objectDesc>
+				<handDesc>
+					<handNote>
+						<p/>
+					</handNote>
+				</handDesc>
+				<decoDesc>
+					<decoNote type="illustration">
+						<p/>
+					</decoNote>
+					<decoNote type="initial">
+						<p/>
+					</decoNote>
+				</decoDesc>
+				<additions>
+					<p/>
+				</additions>
+				<bindingDesc>
+					<binding>
+${bindingXml}
+					</binding>
+				</bindingDesc>
+			</physDesc>
+			<history>
+				<origin>
+${tei.origdates.join('')}
+${origPlaceXml}
+${origNoteXml}
+				</origin>
+${provenanceXml}
+				<acquisition>
+${acquisitionXml}
+				</acquisition>
+			</history>
+			<additional>
+				<adminInfo>
+					<availability status="restricted">
+						<p>The item is available for consultation by any accredited reader.</p>
+						<p>For information on eligibility and admissions procedures, see <ref target="https://www.library.manchester.ac.uk/rylands/special-collections/using-the-reading-rooms/john-rylands-library/">Using Special Collections at the John Rylands Research Institute and Library</ref>.</p>
+						<p>For further information on the availability of the item, please contact the <ref target="uml.special-collections@manchester.ac.uk">Special Collections Reader Services</ref>.</p>
+					</availability>
+					<custodialHist>
+						<custEvent type="digitisation" when="9999-01-01">
+							<p>Digitised on <!-- x month year --> by <!-- NAME_PLACEHOLDER --> at the Rylands Heritage Imaging Lab of The John Rylands Library as part of the <!-- PROJECT_PLACEHOLDER -->.</p>
+						</custEvent>
+					</custodialHist>
+				</adminInfo>
+${tei.bibls.length ? `<listBibl>\n${tei.bibls.join('')}</listBibl>\n` : ''}
+			</additional>
+		</msDesc>
+	</sourceDesc>
+</fileDesc>
+<encodingDesc>
+	<classDecl>
+		<taxonomy xml:id="lcsh">
+			<bibl><ref target="https://id.loc.gov/authorities/subjects.html">Library of Congress Subject Headings (LCSH)</ref></bibl>
+		</taxonomy>
+		<taxonomy xml:id="iso639-2">
+			<bibl><ref target="https://www.loc.gov/standards/iso639-2/php/code_list.php">ISO 639-2 Codes for the Representation of Names of Languages (LC)</ref></bibl>
+		</taxonomy>
+		<taxonomy xml:id="marcrelator">
+			<bibl><ref target="https://www.loc.gov/marc/relators/relaterm.html">MARC Code List for Relators (LC)</ref></bibl>
+		</taxonomy>
+		<taxonomy xml:id="viaf">
+			<bibl><ref target="https://viaf.org">Virtual International Authority File (VIAF)</ref></bibl>
+		</taxonomy>
+		<taxonomy xml:id="tgn">
+			<bibl><ref target="https://www.getty.edu/research/tools/vocabularies/tgn/index.html">Getty Thesaurus of Geographic Names® (TGN)</ref></bibl>
+		</taxonomy>
+		<taxonomy xml:id="aat">
+			<bibl><ref target="https://www.getty.edu/research/tools/vocabularies/aat">Getty Art &amp; Architecture Thesaurus® (AAT)</ref></bibl>
+		</taxonomy>
+	</classDecl>
+</encodingDesc>
+${profileDescXml}<!-- DO NOT remove comment tags from <revisionDesc> unless you want the revision statement to display -->
+<!--<revisionDesc><change when="yyyy-mm-dd">replace date and insert <persName>name</persName></change></revisionDesc>-->
+</teiHeader>
+<facsimile>
+	<surface/>
+</facsimile>
+<text>
+	<body>
+		<div/>
+	</body>
+</text>
 </TEI>
-`);
+`;
+	}
+}
+
+/* ============================================================
+ * ISO 19139 (gmd) converter — a basic mapping of the MARC record
+ * to ISO 19115 metadata. Geographic elements (bounding box, scale,
+ * place description) are only written when the record has them.
+ * ============================================================ */
+
+const GMX_CODELISTS = 'http://standards.iso.org/iso/19139/resources/gmxCodelists.xml';
+
+// MARC relator code → ISO 19115 CI_RoleCode. Anything not listed (and not a
+// provenance role) becomes "originator".
+const ISO_ROLE_FROM_RELATOR = {
+	aut: 'author', pbl: 'publisher', dst: 'distributor', bsl: 'distributor',
+	own: 'owner', rps: 'custodian', cur: 'custodian'
+};
+// Relators describing past ownership go to the lineage statement instead.
+const PROVENANCE_RELATORS = new Set(['fmo', 'dnr', 'sll']);
+
+// Parse one 034 coordinate: hdddmmss, hddd.dddddd or hdddmm.mmmm
+// (h = N/S/E/W or +/-). Returns decimal degrees or null.
+function parseMarcCoord(raw) {
+	const m = /^([NSEW+-])?\s*(\d+(?:\.\d+)?)$/.exec(String(raw || '').trim().toUpperCase());
+	if (!m) return null;
+	const sign = (m[1] === 'W' || m[1] === 'S' || m[1] === '-') ? -1 : 1;
+	const [intPart, frac] = m[2].split('.');
+	const tail = (digits) => parseFloat(digits + (frac ? '.' + frac : ''));
+	const L = intPart.length;
+	let deg;
+	if (L <= 3) deg = parseFloat(m[2]);
+	else if (L <= 5) deg = parseInt(intPart.slice(0, L - 2), 10) + tail(intPart.slice(L - 2)) / 60;
+	else deg = parseInt(intPart.slice(0, L - 4), 10) + parseInt(intPart.slice(L - 4, L - 2), 10) / 60 + tail(intPart.slice(L - 2)) / 3600;
+	return sign * deg;
+}
+
+// Parse a 255 $c statement such as "(W 2°10ʹ00ʺ--W 2°00ʹ00ʺ/N 53°32ʹ00ʺ--N 53°27ʹ00ʺ)".
+function parseCoordStatement(s) {
+	const re = /([NSEW])\s*(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['ʹ′’]\s*)?(?:(\d+(?:\.\d+)?)\s*(?:''|"|ʺ|″|”)\s*)?/g;
+	const vals = [];
+	let m;
+	while ((m = re.exec(s)) !== null) {
+		const v = parseFloat(m[2]) + (m[3] ? parseFloat(m[3]) / 60 : 0) + (m[4] ? parseFloat(m[4]) / 3600 : 0);
+		vals.push(m[1] === 'W' || m[1] === 'S' ? -v : v);
+	}
+	return vals.length === 4 ? { west: vals[0], east: vals[1], north: vals[2], south: vals[3] } : null;
+}
+
+function validBbox(b) {
+	if (!b) return null;
+	const ok = [b.west, b.east, b.north, b.south].every((v) => v !== null && Number.isFinite(v))
+		&& Math.abs(b.west) <= 180 && Math.abs(b.east) <= 180
+		&& Math.abs(b.north) <= 90 && Math.abs(b.south) <= 90 && b.south <= b.north;
+	return ok ? b : null;
+}
+
+// Name and relator code of a 1XX/7XX field, for the ISO output.
+function nameAndRelator(datafield, relatedTerms) {
+	const parts = [];
+	let relator;
+	for (const sub of datafield.subfields) {
+		if (sub.code === 'e') {
+			const key = strTrim(sub.text, '., \t\n\r\0\v').toLowerCase();
+			if (!relator && Object.prototype.hasOwnProperty.call(relatedTerms, key)) relator = relatedTerms[key];
+			continue;
+		}
+		if (sub.code === '4') {
+			const code = sub.text.trim().toLowerCase();
+			if (!relator && /^[a-z]{3}$/.test(code)) relator = code;
+			continue;
+		}
+		if (/^[0-9]$/.test(sub.code)) continue;
+		parts.push(sub.text);
+	}
+	const name = collapseWs(strTrim(parts.join(' '), '/;:,. \t\n\r\0\v')).trim();
+	return { name, relator };
+}
+
+class IsoConverter {
+	constructor(relatedTerms, jrldLookup, mlscLookup) {
+		this.relatedTerms = relatedTerms;
+		this.jrldLookup = jrldLookup;
+		this.mlscLookup = mlscLookup;
+		this.displayTitle = undefined;
+	}
+
+	convert(record) {
+		const fields = (...tags) => record.datafields.filter((d) => tags.includes(d.tag));
+		const subs = (df, codes) => df.subfields.filter((s) => codes.includes(s.code)).map((s) => s.text);
+		const clean = (s) => collapseWs(strTrim(String(s || ''), '/;:,= \t\n\r\0\v')).trim();
+		const control = (tag) => ((record.controlfields.find((c) => c.tag === tag) || {}).text || '').trim();
+
+		// ---- record type (leader/06) ------------------------------------
+		const type = (record.leader || '').charAt(6);
+		const cartographic = type === 'e' || type === 'f';
+		const scope = cartographic ? 'dataset' : 'nonGeographicDataset';
+		const presentationForm = cartographic ? 'mapHardcopy' : (type === 'k' ? 'imageHardcopy' : 'documentHardcopy');
+
+		// ---- 008: dates and language ------------------------------------
+		const f008 = /^.{6}(.)(.{4})(.{4}).{20}(.{3})/.exec(control('008'));
+		const dates = f008 ? marcDateRange(f008[1], f008[2], f008[3]) : null;
+		const lang008 = f008 && /^[a-z]{3}$/.test(f008[4].trim().toLowerCase()) ? f008[4].trim().toLowerCase() : '';
+
+		// ---- languages (041 preferred) ----------------------------------
+		const langs = [];
+		for (const df of fields('041')) {
+			for (const v of subs(df, ['a'])) {
+				for (const c of splitLangCodes(v)) if (!langs.includes(c)) langs.push(c);
+			}
+		}
+		if (!langs.length && lang008) langs.push(lang008);
+		if (!langs.length) langs.push('und');
+
+		// ---- titles, edition, identifiers -------------------------------
+		const t245 = fields('245')[0];
+		const title = t245 ? clean(subs(t245, ['a', 'b', 'f', 'g', 'k', 'n', 'p', 's']).join(' ')) : '';
+		this.displayTitle = title;
+		const altTitles = [];
+		for (const df of fields('246')) altTitles.push(...subs(df, ['a']).map(clean));
+		for (const df of fields('740')) altTitles.push(clean(subs(df, ['a', 'n', 'p']).join(' ')));
+		const edition = fields('250').map((df) => clean(subs(df, ['a', 'b']).join(' ')))[0] || '';
+		const isbn = fields('020').map((df) => (subs(df, ['a'])[0] || '').trim().split(/\s/)[0])[0] || '';
+
+		// ---- 852: repository, collection, shelfmark ---------------------
+		const f852 = fields('852')[0];
+		const repoCode = f852 ? (subs(f852, ['b'])[0] || '') : '';
+		const collCode = f852 ? (subs(f852, ['c'])[0] || '') : '';
+		const shelfmark = f852 ? (subs(f852, ['h'])[0] || '') : '';
+		let repository = repoCode;
+		let lookup = {};
+		if (repoCode === 'JRLD') { repository = 'The John Rylands Library'; lookup = this.jrldLookup; }
+		if (repoCode === 'MLSC') { repository = 'Main Library Special Collections'; lookup = this.mlscLookup; }
+		const collection = Object.prototype.hasOwnProperty.call(lookup, collCode) ? lookup[collCode] : collCode;
+		const recordId = control('001');
+
+		// ---- responsible parties ----------------------------------------
+		const parties = [];
+		const formerOwners = [];
+		for (const df of fields('100', '110', '111')) {
+			const n = nameAndRelator(df, this.relatedTerms);
+			if (!n.name) continue;
+			parties.push({ [df.tag === '100' ? 'individual' : 'org']: n.name, role: ISO_ROLE_FROM_RELATOR[n.relator] || 'author' });
+		}
+		for (const df of fields('700', '710', '711')) {
+			const n = nameAndRelator(df, this.relatedTerms);
+			if (!n.name) continue;
+			if (PROVENANCE_RELATORS.has(n.relator)) { formerOwners.push(n.name); continue; }
+			parties.push({ [df.tag === '700' ? 'individual' : 'org']: n.name, role: ISO_ROLE_FROM_RELATOR[n.relator] || 'originator' });
+		}
+		for (const df of fields('260', '264')) {
+			if (df.tag === '264' && df.ind2 !== '1' && df.ind2 !== '') continue;
+			for (const b of subs(df, ['b']).map(clean)) {
+				if (b && !/not identified|^s\.\s?n\.?$/i.test(b)) parties.push({ org: b, role: 'publisher' });
+			}
+		}
+
+		// ---- notes ------------------------------------------------------
+		const abstract = fields('520').flatMap((df) => subs(df, ['a'])).map(clean).join(' ');
+		const citations = fields('510').map((df) => [...subs(df, ['a']), ...subs(df, ['c'])].map(clean).filter(Boolean).join(', '));
+		const supplemental = [];
+		for (const df of fields('300')) {
+			supplemental.push('Extent: ' + df.subfields.map((s) => clean(s.text)).filter(Boolean).join(', ') + '.');
+		}
+		for (const df of fields('500', '562', '563')) supplemental.push(...subs(df, ['a']).map(clean).map((s) => /[.!?]$/.test(s) ? s : s + '.'));
+		for (const df of fields('505')) {
+			const items = [];
+			let lastT;
+			const flush = (g) => { if (lastT) items.push(g ? `${lastT} (${g})` : lastT); lastT = undefined; };
+			for (const s of df.subfields) {
+				if (s.code === 't') { flush(); lastT = clean(s.text); continue; }
+				if (s.code === 'g' && lastT) flush(clean(s.text).replace(/\.$/, ''));
+			}
+			flush();
+			if (!items.length) items.push(...subs(df, ['a']).map(clean));
+			if (items.length) { const c = 'Contents: ' + items.join('; '); supplemental.push(/[.!?]$/.test(c) ? c : c + '.'); }
+		}
+		const lineage = [];
+		for (const df of fields('561')) lineage.push(...subs(df, ['a']).map(clean));
+		for (const n of formerOwners) lineage.push(`Former owner: ${n}.`);
+		for (const df of fields('541')) lineage.push(...subs(df, ['a']).map((s) => 'Acquisition: ' + clean(s)));
+
+		// ---- subjects ---------------------------------------------------
+		const subject = (df) => clean(df.subfields
+			.filter((s) => !/^[0-9]$/.test(s.code))
+			.map((s) => (/^[vxyz]$/.test(s.code) ? ' -- ' : ' ') + strTrim(s.text, '. \t\n\r\0\v'))
+			.join('')
+			.replace(/^ (-- )?/, ''));
+		const themes = fields('600', '610', '611', '630', '650', '655').map(subject).filter(Boolean);
+		const places = fields('651').map(subject).filter(Boolean);
+
+		// ---- geography --------------------------------------------------
+		const placeDescs = fields('752')
+			.map((df) => subs(df, ['a', 'b', 'c', 'd']).map((s) => strTrim(s, '/;:,. \t\n\r\0\v')).filter(Boolean).join(', '))
+			.filter(Boolean);
+		let bbox = null;
+		let scale = null;
+		for (const df of fields('034')) {
+			const one = (c) => subs(df, [c])[0];
+			bbox = bbox || validBbox({ west: parseMarcCoord(one('d')), east: parseMarcCoord(one('e')), north: parseMarcCoord(one('f')), south: parseMarcCoord(one('g')) });
+			const b = (one('b') || '').replace(/\D/g, '');
+			if (!scale && b) scale = b;
+		}
+		for (const df of fields('255')) {
+			if (!bbox) bbox = validBbox(parseCoordStatement(subs(df, ['c']).join(' ')));
+			const sm = /1\s*:\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)/.exec(subs(df, ['a']).join(' '));
+			if (!scale && sm) scale = sm[1].replace(/\D/g, '');
+		}
+		if (scale && !/^[1-9]\d*$/.test(scale)) scale = null;
+
+		return prettyXml(this.render({
+			scope, presentationForm, dates, langs, title, altTitles, edition, isbn,
+			repository, collection, shelfmark, recordId, parties, abstract, citations,
+			supplemental, lineage, themes, places, placeDescs, bbox, scale
+		}), ISO_PRETTY);
+	}
+
+	render(d) {
+		const sentence = (s) => (/[.!?]$/.test(s) ? s : s + '.');
+		const cs = (v) => `<gco:CharacterString>${escXml(v)}</gco:CharacterString>`;
+		const code = (list, v) => `<gmd:${list} codeList="${GMX_CODELISTS}#${list}" codeListValue="${escAttr(v)}">${escXml(v)}</gmd:${list}>`;
+		const lang = (c) => `<gmd:LanguageCode codeList="http://www.loc.gov/standards/iso639-2/" codeListValue="${escAttr(c)}">${escXml(LANGUAGE_NAMES[c] || c)}</gmd:LanguageCode>`;
+		const dec = (n) => `<gco:Decimal>${Number(n.toFixed(6))}</gco:Decimal>`;
+		const party = (p, contact) => `<gmd:CI_ResponsibleParty>
+			${p.individual ? `<gmd:individualName>${cs(p.individual)}</gmd:individualName>` : ''}
+			${p.org ? `<gmd:organisationName>${cs(p.org)}</gmd:organisationName>` : ''}
+			${contact || ''}
+			<gmd:role>${code('CI_RoleCode', p.role)}</gmd:role>
+		</gmd:CI_ResponsibleParty>`;
+		const libraryContact = `<gmd:contactInfo><gmd:CI_Contact>
+			<gmd:address><gmd:CI_Address>
+				<gmd:deliveryPoint>${cs('The John Rylands Library')}</gmd:deliveryPoint>
+				<gmd:deliveryPoint>${cs('150 Deansgate')}</gmd:deliveryPoint>
+				<gmd:city>${cs('Manchester')}</gmd:city>
+				<gmd:postalCode>${cs('M3 3EH')}</gmd:postalCode>
+				<gmd:country>${cs('United Kingdom')}</gmd:country>
+				<gmd:electronicMailAddress>${cs('uml.special-collections@manchester.ac.uk')}</gmd:electronicMailAddress>
+			</gmd:CI_Address></gmd:address>
+			<gmd:onlineResource><gmd:CI_OnlineResource>
+				<gmd:linkage><gmd:URL>https://www.library.manchester.ac.uk/rylands/special-collections/</gmd:URL></gmd:linkage>
+			</gmd:CI_OnlineResource></gmd:onlineResource>
+		</gmd:CI_Contact></gmd:contactInfo>`;
+		const keywords = (list, kind, thesaurus) => !list.length ? '' : `<gmd:descriptiveKeywords><gmd:MD_Keywords>
+			${list.map((k) => `<gmd:keyword>${cs(k)}</gmd:keyword>`).join('')}
+			<gmd:type>${code('MD_KeywordTypeCode', kind)}</gmd:type>
+			${thesaurus ? `<gmd:thesaurusName><gmd:CI_Citation><gmd:title>${cs(thesaurus)}</gmd:title><gmd:date gco:nilReason="unknown"/></gmd:CI_Citation></gmd:thesaurusName>` : ''}
+		</gmd:MD_Keywords></gmd:descriptiveKeywords>`;
+
+		const citationDate = d.dates && d.dates.firstExact
+			? `<gmd:date><gmd:CI_Date><gmd:date><gco:Date>${d.dates.firstExact}</gco:Date></gmd:date><gmd:dateType>${code('CI_DateTypeCode', 'publication')}</gmd:dateType></gmd:CI_Date></gmd:date>`
+			: '<gmd:date gco:nilReason="unknown"/>';
+		const identifiers = [
+			d.shelfmark ? `<gmd:identifier><gmd:MD_Identifier><gmd:code>${cs(d.shelfmark)}</gmd:code></gmd:MD_Identifier></gmd:identifier>` : '',
+			d.recordId ? `<gmd:identifier><gmd:MD_Identifier><gmd:authority><gmd:CI_Citation><gmd:title>${cs('University of Manchester Library Search')}</gmd:title><gmd:date gco:nilReason="inapplicable"/></gmd:CI_Citation></gmd:authority><gmd:code>${cs(d.recordId)}</gmd:code></gmd:MD_Identifier></gmd:identifier>` : ''
+		].join('');
+		const custodian = d.repository
+			? party({ org: d.repository + (d.collection ? `, ${d.collection}` : ''), role: 'custodian' }, libraryContact)
+			: party({ org: 'The University of Manchester Library', role: 'custodian' }, libraryContact);
+
+		let temporal = '';
+		if (d.dates) {
+			temporal = d.dates.from === d.dates.to
+				? `<gml:TimeInstant gml:id="t1"><gml:timePosition>${d.dates.from}</gml:timePosition></gml:TimeInstant>`
+				: `<gml:TimePeriod gml:id="t1"><gml:beginPosition>${d.dates.from}</gml:beginPosition><gml:endPosition>${d.dates.to}</gml:endPosition></gml:TimePeriod>`;
+			temporal = `<gmd:temporalElement><gmd:EX_TemporalExtent><gmd:extent>${temporal}</gmd:extent></gmd:EX_TemporalExtent></gmd:temporalElement>`;
+		}
+		const extent = (d.placeDescs.length || d.bbox || temporal) ? `<gmd:extent><gmd:EX_Extent>
+			${d.placeDescs.length ? `<gmd:description>${cs(d.placeDescs.join('; '))}</gmd:description>` : ''}
+			${d.bbox ? `<gmd:geographicElement><gmd:EX_GeographicBoundingBox>
+				<gmd:westBoundLongitude>${dec(d.bbox.west)}</gmd:westBoundLongitude>
+				<gmd:eastBoundLongitude>${dec(d.bbox.east)}</gmd:eastBoundLongitude>
+				<gmd:southBoundLatitude>${dec(d.bbox.south)}</gmd:southBoundLatitude>
+				<gmd:northBoundLatitude>${dec(d.bbox.north)}</gmd:northBoundLatitude>
+			</gmd:EX_GeographicBoundingBox></gmd:geographicElement>` : ''}
+			${temporal}
+		</gmd:EX_Extent></gmd:extent>` : '';
+
+		const permalink = d.recordId
+			? `https://www.librarysearch.manchester.ac.uk/permalink/44MAN_INST/elks2a/alma${encodeURIComponent(d.recordId)}`
+			: '';
+
+		return `<?xml version="1.0" encoding="UTF-8"?>
+<gmd:MD_Metadata xmlns:gmd="http://www.isotc211.org/2005/gmd" xmlns:gco="http://www.isotc211.org/2005/gco" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.isotc211.org/2005/gmd http://schemas.opengis.net/iso/19139/20070417/gmd/gmd.xsd">
+	<gmd:fileIdentifier>${cs('XML_FILENAME_PLACEHOLDER')}</gmd:fileIdentifier>
+	<gmd:language>${lang('eng')}</gmd:language>
+	<gmd:characterSet>${code('MD_CharacterSetCode', 'utf8')}</gmd:characterSet>
+	<gmd:hierarchyLevel>${code('MD_ScopeCode', d.scope)}</gmd:hierarchyLevel>
+	<gmd:contact>${party({ org: 'The University of Manchester Library', role: 'pointOfContact' }, libraryContact)}</gmd:contact>
+	<gmd:dateStamp><gco:Date>${new Date().toISOString().slice(0, 10)}</gco:Date></gmd:dateStamp>
+	<gmd:metadataStandardName>${cs('ISO 19115:2003/19139')}</gmd:metadataStandardName>
+	<gmd:metadataStandardVersion>${cs('1.0')}</gmd:metadataStandardVersion>
+	<gmd:identificationInfo><gmd:MD_DataIdentification>
+		<gmd:citation><gmd:CI_Citation>
+			<gmd:title>${cs(d.title)}</gmd:title>
+			${d.altTitles.filter(Boolean).map((t) => `<gmd:alternateTitle>${cs(t)}</gmd:alternateTitle>`).join('')}
+			${citationDate}
+			${d.edition ? `<gmd:edition>${cs(d.edition)}</gmd:edition>` : ''}
+			${identifiers}
+			${d.parties.map((p) => `<gmd:citedResponsibleParty>${party(p)}</gmd:citedResponsibleParty>`).join('')}
+			<gmd:presentationForm>${code('CI_PresentationFormCode', d.presentationForm)}</gmd:presentationForm>
+			${d.citations.length ? `<gmd:otherCitationDetails>${cs(d.citations.join('; '))}</gmd:otherCitationDetails>` : ''}
+			${d.isbn ? `<gmd:ISBN>${cs(d.isbn)}</gmd:ISBN>` : ''}
+		</gmd:CI_Citation></gmd:citation>
+		${d.abstract ? `<gmd:abstract>${cs(d.abstract)}</gmd:abstract>` : '<gmd:abstract gco:nilReason="missing"/>'}
+		<gmd:pointOfContact>${custodian}</gmd:pointOfContact>
+		${keywords(d.themes, 'theme', 'Library of Congress Subject Headings (LCSH)')}
+		${keywords(d.places, 'place', 'Library of Congress Subject Headings (LCSH)')}
+		<gmd:resourceConstraints><gmd:MD_LegalConstraints>
+			<gmd:useLimitation>${cs('The item is available for consultation by any accredited reader.')}</gmd:useLimitation>
+			<gmd:useConstraints>${code('MD_RestrictionCode', 'license')}</gmd:useConstraints>
+			<gmd:otherConstraints>${cs('Images and metadata made available for download are licensed under a Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0): https://creativecommons.org/licenses/by-nc/4.0/')}</gmd:otherConstraints>
+		</gmd:MD_LegalConstraints></gmd:resourceConstraints>
+		${d.scale ? `<gmd:spatialResolution><gmd:MD_Resolution><gmd:equivalentScale><gmd:MD_RepresentativeFraction><gmd:denominator><gco:Integer>${d.scale}</gco:Integer></gmd:denominator></gmd:MD_RepresentativeFraction></gmd:equivalentScale></gmd:MD_Resolution></gmd:spatialResolution>` : ''}
+		${d.langs.map((c) => `<gmd:language>${lang(c)}</gmd:language>`).join('')}
+		${extent}
+		${d.supplemental.length ? `<gmd:supplementalInformation>${cs(d.supplemental.join(' '))}</gmd:supplementalInformation>` : ''}
+	</gmd:MD_DataIdentification></gmd:identificationInfo>
+	${permalink ? `<gmd:distributionInfo><gmd:MD_Distribution><gmd:transferOptions><gmd:MD_DigitalTransferOptions><gmd:onLine><gmd:CI_OnlineResource>
+		<gmd:linkage><gmd:URL>${escXml(permalink)}</gmd:URL></gmd:linkage>
+		<gmd:protocol>${cs('WWW:LINK')}</gmd:protocol>
+		<gmd:name>${cs('Library Search')}</gmd:name>
+		<gmd:description>${cs('Record in University of Manchester Library Search')}</gmd:description>
+		<gmd:function>${code('CI_OnLineFunctionCode', 'information')}</gmd:function>
+	</gmd:CI_OnlineResource></gmd:onLine></gmd:MD_DigitalTransferOptions></gmd:transferOptions></gmd:MD_Distribution></gmd:distributionInfo>` : ''}
+	${d.lineage.length ? `<gmd:dataQualityInfo><gmd:DQ_DataQuality>
+		<gmd:scope><gmd:DQ_Scope><gmd:level>${code('MD_ScopeCode', d.scope)}</gmd:level></gmd:DQ_Scope></gmd:scope>
+		<gmd:lineage><gmd:LI_Lineage><gmd:statement>${cs(d.lineage.map(sentence).join(' '))}</gmd:statement></gmd:LI_Lineage></gmd:lineage>
+	</gmd:DQ_DataQuality></gmd:dataQualityInfo>` : ''}
+</gmd:MD_Metadata>
+`;
 	}
 }
 
@@ -967,14 +1455,26 @@ ${refs}
  * XML pretty-printer (equivalent of shared-tei's prettyXml)
  * ============================================================ */
 
-function prettyXml(xmlStr) {
+// Elements always written on a single line, even when they contain only
+// child elements (e.g. <origPlace><country/></origPlace>).
+const INLINE_ELEMENTS = new Set(['p', 'title', 'origPlace', 'textLang', 'licence', 'bibl', 'term', 'item', 'addrLine']);
+// Mixed-content elements whose children are block-level (text, then <dimensions>).
+const BLOCK_MIXED_ELEMENTS = new Set(['extent']);
+const TEI_PRETTY = { inline: INLINE_ELEMENTS, blockMixed: BLOCK_MIXED_ELEMENTS };
+const ISO_PRETTY = { inline: new Set(), blockMixed: new Set() };
+
+function prettyXml(xmlStr, fmt = TEI_PRETTY) {
 	const body = xmlStr.replace(/^\s*<\?xml[^?]*\?>\s*/, '');
 	const doc = new DOMParser().parseFromString(body, 'application/xml');
 	if (doc.getElementsByTagName('parsererror').length > 0) return xmlStr;
 
-	const out = [];
-	serializeElement(doc.documentElement, 0, out);
-	return '<?xml version="1.0" encoding="UTF-8"?>\n' + out.join('');
+	const out = ['<?xml version="1.0" encoding="UTF-8"?>\n'];
+	for (const n of Array.from(doc.childNodes)) {
+		if (n.nodeType === Node.PROCESSING_INSTRUCTION_NODE) out.push(`<?${n.target} ${n.data}?>\n`);
+		else if (n.nodeType === Node.COMMENT_NODE) out.push(`<!--${n.nodeValue}-->\n`);
+		else if (n.nodeType === Node.ELEMENT_NODE) serializeElement(n, 0, out, fmt);
+	}
+	return out.join('');
 }
 
 function serializeAttrs(el) {
@@ -983,7 +1483,7 @@ function serializeAttrs(el) {
 		.join('');
 }
 
-function serializeElement(el, depth, out) {
+function serializeElement(el, depth, out, fmt) {
 	const indent = '\t'.repeat(depth);
 	const children = Array.from(el.childNodes);
 	const hasElements = children.some((n) => n.nodeType === Node.ELEMENT_NODE);
@@ -995,19 +1495,33 @@ function serializeElement(el, depth, out) {
 		return;
 	}
 
-	if (hasText) {
+	if (hasText && hasElements && fmt.blockMixed.has(el.localName)) {
+		// mixed content laid out as a block: each text run and child on its own line
+		out.push(`${indent}<${el.tagName}${serializeAttrs(el)}>\n`);
+		for (const n of children) {
+			if (n.nodeType === Node.ELEMENT_NODE) serializeElement(n, depth + 1, out, fmt);
+			else if (n.nodeType === Node.COMMENT_NODE) out.push(`${indent}\t<!--${n.nodeValue}-->\n`);
+			else if (n.nodeType === Node.TEXT_NODE && n.nodeValue.trim() !== '') {
+				out.push(`${indent}\t${escXml(n.nodeValue.replace(/\s+/g, ' ').trim())}\n`);
+			}
+		}
+		out.push(`${indent}</${el.tagName}>\n`);
+		return;
+	}
+
+	if (hasText || fmt.inline.has(el.localName)) {
 		// text or mixed content: keep on one line, collapse internal whitespace
 		out.push(`${indent}<${el.tagName}${serializeAttrs(el)}>`);
 		const inline = [];
 		for (const n of children) serializeInline(n, inline);
-		out.push(inline.join('').replace(/^ +| +$/g, ''));
+		out.push(inline.join('').replace(/^\s+|\s+$/g, ''));
 		out.push(`</${el.tagName}>\n`);
 		return;
 	}
 
 	out.push(`${indent}<${el.tagName}${serializeAttrs(el)}>\n`);
 	for (const n of children) {
-		if (n.nodeType === Node.ELEMENT_NODE) serializeElement(n, depth + 1, out);
+		if (n.nodeType === Node.ELEMENT_NODE) serializeElement(n, depth + 1, out, fmt);
 		else if (n.nodeType === Node.COMMENT_NODE) out.push(`${'\t'.repeat(depth + 1)}<!--${n.nodeValue}-->\n`);
 	}
 	out.push(`${indent}</${el.tagName}>\n`);
@@ -1109,21 +1623,58 @@ fileinput.addEventListener('change', () => {
 	fileinput.value = '';
 });
 
+const FORMATS = {
+	tei: {
+		label: 'TEI-XML',
+		suffix: '_out.xml',
+		download: 'Download TEI',
+		create: () => new Converter(RELATED_TERMS, JRLD_LOOKUPS, MLSC_LOOKUPS)
+	},
+	iso: {
+		label: 'ISO 19139',
+		suffix: '_iso19139.xml',
+		download: 'Download ISO 19139',
+		create: () => new IsoConverter(RELATED_TERMS, JRLD_LOOKUPS, MLSC_LOOKUPS)
+	}
+};
+
+// Files converted so far, so switching format can re-render them.
+const loadedFiles = [];
+let currentFormat = 'tei';
+
+const formatRadios = document.querySelectorAll('input[name="format"]');
+formatRadios.forEach((radio) => {
+	radio.checked = radio.value === 'tei'; // always start on TEI-XML
+	radio.addEventListener('change', () => {
+		if (!radio.checked) return;
+		currentFormat = radio.value;
+		resultsEl.replaceChildren();
+		for (const f of loadedFiles) {
+			if (f.error) renderError(f.name, f.error);
+			else convertText(f.name, f.text);
+		}
+	});
+});
+
 async function handleFiles(fileList) {
 	for (const file of Array.from(fileList)) {
 		let text;
 		try {
 			text = await file.text();
 		} catch (e) {
-			renderError(file.name, 'Unable to read file: ' + e.message);
+			const error = 'Unable to read file: ' + e.message;
+			loadedFiles.push({ name: file.name, error });
+			renderError(file.name, error);
 			continue;
 		}
+		loadedFiles.push({ name: file.name, text });
 		convertText(file.name, text);
 	}
 }
 
 function convertText(filename, text) {
 	const base = filename.replace(/\.xml$/i, '');
+	const fmt = FORMATS[currentFormat];
 	let records;
 	try {
 		records = parseMarcFile(text);
@@ -1132,18 +1683,18 @@ function convertText(filename, text) {
 		return;
 	}
 
-	const converter = new Converter(RELATED_TERMS, JRLD_LOOKUPS, MLSC_LOOKUPS);
+	const converter = fmt.create();
 	const outputs = [];
 	records.forEach((record, i) => {
-		const outName = records.length === 1 ? `${base}_out.xml` : `${base}-${i + 1}_out.xml`;
+		const outName = records.length === 1 ? `${base}${fmt.suffix}` : `${base}-${i + 1}${fmt.suffix}`;
 		try {
 			const xml = converter.convert(record);
-			outputs.push({ name: outName, xml: xml, title: converter.tei.title || '(no title)' });
+			outputs.push({ name: outName, xml: xml, title: converter.displayTitle || '(no title)' });
 		} catch (e) {
 			outputs.push({ name: outName, error: e.message });
 		}
 	});
-	renderResult(filename, outputs);
+	renderResult(filename, outputs, fmt);
 }
 
 function renderError(filename, message) {
@@ -1159,7 +1710,7 @@ function renderError(filename, message) {
 	document.getElementById('convert').classList.add('has-results');
 }
 
-function renderResult(filename, outputs) {
+function renderResult(filename, outputs, fmt) {
 	const card = document.createElement('div');
 	card.className = 'card';
 	const h = document.createElement('h4');
@@ -1169,7 +1720,7 @@ function renderResult(filename, outputs) {
 	const good = outputs.filter((o) => !o.error);
 	const status = document.createElement('div');
 	status.className = good.length ? 'status ok' : 'status bad';
-	status.textContent = `${good.length} of ${outputs.length} record${outputs.length === 1 ? '' : 's'} converted`;
+	status.textContent = `${good.length} of ${outputs.length} record${outputs.length === 1 ? '' : 's'} converted to ${fmt.label}`;
 	card.append(status);
 
 	for (const o of outputs) {
@@ -1191,7 +1742,7 @@ function renderResult(filename, outputs) {
 			const dl = document.createElement('button');
 			dl.className = 'btn';
 			dl.type = 'button';
-			dl.textContent = 'Download TEI';
+			dl.textContent = fmt.download;
 			dl.addEventListener('click', () => downloadXml(o.name, o.xml));
 			head.append(t, dl);
 			rec.append(head);
